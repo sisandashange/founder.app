@@ -327,10 +327,6 @@ function chatDay(v){const d=new Date(v);return d.getFullYear()+"-"+d.getMonth()+
         return;
       }
       rows.forEach(conversation => {
-        list.appendChild(node("div","bn-chat-muted","No shop owners have started a conversation yet."));
-        return;
-      }
-      data.forEach(conversation => {
         const store = Array.isArray(conversation.stores) ? conversation.stores[0] : conversation.stores;
         const name = store && store.store_name ? store.store_name : "Shop";
         const button = node("button","bn-chat-inbox-item" + (activeId === conversation.id ? " active" : "") + (conversation.founder_unread_count>0 ? " unread" : ""));
