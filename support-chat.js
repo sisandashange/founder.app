@@ -68,10 +68,13 @@ function chatDay(v){const d=new Date(v);return d.getFullYear()+"-"+d.getMonth()+
     let destroyed = false;
 
     addStyles();
-    root.innerHTML = '<div class="bn-chat"><div class="bn-chat-head"><div><div><strong>BOOK.NOW Support</strong><div class="bn-chat-muted">Private chat with the BOOK.NOW founder</div></div></div><span data-chat-state>Connecting…</span></div><div class="bn-chat-messages" data-chat-messages aria-live="polite"><div class="bn-chat-muted">Your messages will appear here.</div></div><button type="button" class="bn-chat-new-pill" data-chat-new hidden>↓ New messages</button><div class="bn-chat-composer"><textarea data-chat-text maxlength="4000" placeholder="Type your message…"></textarea><div class="bn-chat-file" data-chat-file></div><div class="bn-chat-preview" data-chat-preview></div><div class="bn-chat-progress" data-chat-progress hidden><i></i></div><div class="bn-chat-actions"><input data-chat-input type="file" accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,audio/*" hidden><button type="button" class="bn-chat-btn secondary" data-chat-attach>＋ Attach</button><button type="button" class="bn-chat-btn secondary" data-chat-record>🎙 Hold to record</button><button type="button" class="bn-chat-btn" data-chat-send>Send ↗</button></div><div class="bn-chat-status" data-chat-status role="status" aria-live="polite"></div></div></div>';
+    root.innerHTML = '<div class="bn-chat"><div class="bn-chat-head"><div><div><strong data-chat-title>BOOK.NOW Support</strong><div class="bn-chat-muted" data-chat-subtitle>Private chat with the BOOK.NOW founder</div></div></div><span data-chat-state>Connecting…</span></div><div class="bn-chat-messages" data-chat-messages aria-live="polite"><div class="bn-chat-muted">Your messages will appear here.</div></div><button type="button" class="bn-chat-new-pill" data-chat-new hidden>↓ New messages</button><div class="bn-chat-composer"><textarea data-chat-text maxlength="4000" placeholder="Type your message…"></textarea><div class="bn-chat-file" data-chat-file></div><div class="bn-chat-preview" data-chat-preview></div><div class="bn-chat-progress" data-chat-progress hidden><i></i></div><div class="bn-chat-actions"><input data-chat-input type="file" accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,audio/*" hidden><button type="button" class="bn-chat-btn secondary" data-chat-attach>＋ Attach</button><button type="button" class="bn-chat-btn secondary" data-chat-record>🎙 Hold to record</button><button type="button" class="bn-chat-btn" data-chat-send>Send ↗</button></div><div class="bn-chat-status" data-chat-status role="status" aria-live="polite"></div></div></div>';
 
     const messagesEl = root.querySelector("[data-chat-messages]");
     const stateEl = root.querySelector("[data-chat-state]");
+    const titleEl=root.querySelector("[data-chat-title]"),subtitleEl=root.querySelector("[data-chat-subtitle]");
+    if(titleEl)titleEl.textContent=opts.conversationName||"BOOK.NOW Support";
+    if(subtitleEl)subtitleEl.textContent=role==="founder"?"Private conversation with this shop owner":"Private chat with the BOOK.NOW founder";
     const textEl = root.querySelector("[data-chat-text]");
     const fileInput = root.querySelector("[data-chat-input]");
     const fileLabel = root.querySelector("[data-chat-file]");
@@ -322,16 +325,16 @@ function chatDay(v){const d=new Date(v);return d.getFullYear()+"-"+d.getMonth()+
         button.appendChild(title);
         button.appendChild(node("span","",conversation.last_message_preview || "No messages yet"));
         button.appendChild(node("span","",conversation.last_message_at ? formatTime(conversation.last_message_at) : "Conversation started"));
-        button.addEventListener("click", () => openConversation(conversation.id));
+        button.addEventListener("click", () => openConversation(conversation.id,name));
         list.appendChild(button);
       });
     }
 
-    async function openConversation(id) {
+    async function openConversation(id,conversationName) {
       if (thread) thread.destroy();
       activeId = id;
       root.querySelector(".bn-chat-founder-layout").classList.add("thread-open");
-      thread = mountThread({ db, role:"founder", conversationId:id, root:threadWrap });
+      thread = mountThread({ db, role:"founder", conversationId:id, root:threadWrap, conversationName });
       await loadInbox();
     }
 
