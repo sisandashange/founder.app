@@ -150,6 +150,26 @@
       ".bn-msg.mine .bn-bubble{background:#1769e0;color:#fff}",
       ".bn-msg.theirs.first .bn-bubble{border-top-left-radius:4px}.bn-msg.mine.first .bn-bubble{border-top-right-radius:4px}",
       ".bn-msg.failed .bn-bubble{background:#c83232}",
+      ".bn-msg{touch-action:pan-y}",
+      ".bn-reply-quote{display:flex;flex-direction:column;gap:2px;padding:6px 8px;margin:0 0 6px;border-left:3px solid #8bb8fa;border-radius:5px;background:rgba(23,105,224,.08);font-size:12px;cursor:pointer}",
+      ".bn-msg.mine .bn-reply-quote{border-left-color:#d7e8ff;background:rgba(255,255,255,.13)}",
+      ".bn-reply-quote b{font-size:11px;font-weight:800;opacity:.9}",
+      ".bn-reply-quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}",
+      ".bn-msg-extras{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:min(80%,480px);margin:2px 0 4px 5px}",
+      ".bn-msg.mine .bn-msg-extras{align-items:flex-end;margin-left:auto;margin-right:5px}",
+      ".bn-reactions{display:flex;flex-wrap:wrap;gap:4px}",
+      ".bn-reaction{border:1px solid #dce5f1;border-radius:14px;padding:2px 7px;background:#fff;color:#26364d;font-size:12px;line-height:1.4}",
+      ".bn-reaction.mine{border-color:#8bb8fa;background:#eaf2ff;color:#1459b8}",
+      ".bn-msg-actions{display:flex;gap:5px;opacity:.78}",
+      ".bn-msg-action{border:0;background:transparent;color:#63738b;padding:2px 5px;font-size:11px;border-radius:8px}",
+      ".bn-msg-action:active{background:#e8eef7}",
+      ".bn-emoji-picker{display:flex;gap:3px;padding:4px 6px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 2px 8px rgba(15,35,70,.12)}",
+      ".bn-emoji-picker button{border:0;background:transparent;padding:3px;font-size:17px}",
+      ".bn-replying{display:flex;align-items:center;gap:8px;padding:7px 9px;margin-bottom:7px;border-left:3px solid #1769e0;border-radius:9px;background:#eef4fc;color:#26364d;min-width:0}",
+      ".bn-replying>div{display:flex;flex-direction:column;flex:1;min-width:0}",
+      ".bn-replying b{font-size:11px;color:#1769e0}",
+      ".bn-replying span{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".bn-replying button{border:0;background:transparent;color:#68778d;padding:4px}",
       ".bn-text{margin:0;white-space:pre-wrap}.bn-text a{color:inherit;text-decoration:underline}",
       ".bn-meta{display:flex;justify-content:flex-end;align-items:center;gap:4px;margin-top:2px;font-size:11px;opacity:.75;font-variant-numeric:tabular-nums}",
       ".bn-msg.mine .bn-meta{color:#fff}.bn-msg.theirs .bn-meta{color:#667085;opacity:1}",
@@ -244,6 +264,8 @@
     var pollTimer = null, statusTimer = null;
     var recorder = null, stream = null, parts = [], recSend = false, recTimer = null, recStart = 0;
     var msgs = new Map(), els = new Map(), urls = new Map();
+    var replyTo = null, reactionBusy = new Set();
+    var REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
     addStyles();
     var title = opts.title || "BOOK.NOW Support";
@@ -260,6 +282,7 @@
           '<div class="bn-empty" data-empty hidden>' + svg("chat", 34) + '<div data-empty-text></div></div></div>' +
           '<button type="button" class="bn-jump" data-jump hidden aria-label="Jump to latest message">' + svg("down") + '<b data-jump-n hidden></b></button></div>' +
         '<div class="bn-compose">' +
+          '<div class="bn-replying" data-replying hidden></div>' +
           '<div class="bn-chip" data-chip hidden></div>' +
           '<div class="bn-rec" data-rec hidden></div>' +
           '<div class="bn-row" data-row>' +
@@ -273,7 +296,7 @@
     var scrollEl = q("[data-scroll]"), listEl = q("[data-list]"), emptyEl = q("[data-empty]");
     var jumpEl = q("[data-jump]"), jumpN = q("[data-jump-n]"), moreEl = q("[data-more]");
     var ta = q("[data-text]"), fileInput = q("[data-file]"), chip = q("[data-chip]");
-    var rec = q("[data-rec]"), row = q("[data-row]"), statusEl = q("[data-status]");
+    var rec = q("[data-rec]"), row = q("[data-row]"), statusEl = q("[data-status]"), replyEl = q("[data-replying]");
     var actionBtn = q("[data-action]"), connEl = q("[data-conn]");
     q("[data-avatar]").textContent = initials;
     q("[data-title]").textContent = title;
@@ -406,10 +429,90 @@
       resolveUrl(m).then(function (u) { a.href = u; }).catch(function () { a.removeAttribute("href"); });
       return a;
     }
+    function messagePreview(m) {
+      if (!m) return "Original message";
+      if (m.body) return String(m.body).slice(0, 180);
+      if (m.message_type === "photo") return "Photo";
+      if (m.message_type === "voice") return "Voice note";
+      if (m.message_type === "document") return m.attachment_name || "Document";
+      return "Message";
+    }
+    function replyQuoteEl(m) {
+      if (!m.reply_to_message_id) return null;
+      var parent = m._replyParent || msgs.get(m.reply_to_message_id);
+      var quote = el("div", "bn-reply-quote");
+      quote.append(el("b", "", parent ? (parent.sender_role === "founder" ? "BOOK.NOW founder" : "Shop owner") : "Reply"),
+        el("span", "", messagePreview(parent)));
+      if (parent) quote.addEventListener("click", function () {
+        var target = els.get(keyOf(parent));
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return quote;
+    }
+    function setReply(m) {
+      if (!m || !m.id) return;
+      replyTo = m;
+      replyEl.replaceChildren();
+      var body = el("div");
+      body.append(el("b", "", "Replying to " + (m.sender_role === "founder" ? "BOOK.NOW founder" : "shop owner")),
+        el("span", "", messagePreview(m)));
+      var close = iconBtn("bn-icon", "x", "Cancel reply");
+      close.style.cssText = "width:30px;height:30px;flex-basis:30px";
+      close.addEventListener("click", clearReply);
+      replyEl.append(body, close);
+      replyEl.hidden = false;
+      ta.focus();
+    }
+    function clearReply() {
+      replyTo = null;
+      replyEl.hidden = true;
+      replyEl.replaceChildren();
+    }
+    function paintReactions(m, wrap) {
+      var host = wrap.querySelector("[data-reactions]");
+      if (!host) return;
+      host.replaceChildren();
+      var grouped = {};
+      (m._reactions || []).forEach(function (r) {
+        if (!grouped[r.emoji]) grouped[r.emoji] = { count: 0, mine: false };
+        grouped[r.emoji].count++;
+        if (r.user_id === user.id) grouped[r.emoji].mine = true;
+      });
+      Object.keys(grouped).forEach(function (emoji) {
+        var info = grouped[emoji], b = el("button", "bn-reaction" + (info.mine ? " mine" : ""), emoji + " " + info.count);
+        b.type = "button"; b.setAttribute("aria-label", emoji + " reaction, " + info.count + " total");
+        b.addEventListener("click", function (e) { e.stopPropagation(); toggleReaction(m, emoji); });
+        host.appendChild(b);
+      });
+    }
+    function renderMessageExtras(m, wrap) {
+      var extras = wrap.querySelector(".bn-msg-extras");
+      if (!extras) { extras = el("div", "bn-msg-extras"); wrap.appendChild(extras); }
+      extras.replaceChildren();
+      var reactions = el("div", "bn-reactions"); reactions.setAttribute("data-reactions", "");
+      extras.appendChild(reactions);
+      paintReactions(m, wrap);
+      var actions = el("div", "bn-msg-actions");
+      var replyBtn = el("button", "bn-msg-action", "↩ Reply");
+      replyBtn.type = "button"; replyBtn.disabled = !m.id;
+      replyBtn.addEventListener("click", function (e) { e.stopPropagation(); setReply(m); });
+      var reactBtn = el("button", "bn-msg-action", "＋ React");
+      reactBtn.type = "button"; reactBtn.disabled = !m.id;
+      var picker = el("div", "bn-emoji-picker"); picker.hidden = true;
+      REACTIONS.forEach(function (emoji) {
+        var b = el("button", "", emoji); b.type = "button"; b.setAttribute("aria-label", "React with " + emoji);
+        b.addEventListener("click", function (e) { e.stopPropagation(); picker.hidden = true; toggleReaction(m, emoji); });
+        picker.appendChild(b);
+      });
+      reactBtn.addEventListener("click", function (e) { e.stopPropagation(); picker.hidden = !picker.hidden; });
+      actions.append(replyBtn, reactBtn);
+      extras.append(actions, picker);
+    }
     function build(m) {
       var mine = m.sender_id === user.id;
       var wrap = el("div", "bn-msg " + (mine ? "mine" : "theirs"));
       var bubble = el("div", "bn-bubble");
+      var quote = replyQuoteEl(m); if (quote) bubble.appendChild(quote);
       if (m.attachment_path || m._localUrl) bubble.appendChild(attachEl(m));
       if (m.body) { var p = el("p", "bn-text"); linkify(m.body, p); bubble.appendChild(p); }
       var meta = el("div", "bn-meta");
@@ -418,7 +521,20 @@
       bubble.appendChild(meta);
       wrap.appendChild(bubble);
       wrap._m = m;
+      renderMessageExtras(m, wrap);
       wrap.addEventListener("click", function () { if (wrap._m._state === "failed") deliver(wrap._m); });
+      var touchStart = null;
+      wrap.addEventListener("touchstart", function (e) {
+        if (!e.touches || e.touches.length !== 1 || e.target.closest("button,a,.bn-photo,.bn-wave")) { touchStart = null; return; }
+        touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }, { passive: true });
+      wrap.addEventListener("touchend", function (e) {
+        if (!touchStart || !e.changedTouches || !e.changedTouches.length) return;
+        var dx = e.changedTouches[0].clientX - touchStart.x;
+        var dy = e.changedTouches[0].clientY - touchStart.y;
+        touchStart = null;
+        if (dx > 56 && Math.abs(dy) < 48) setReply(wrap._m);
+      }, { passive: true });
       return wrap;
     }
     function refresh(m) {
@@ -430,6 +546,11 @@
       if (old) old.replaceWith(tickEl(m));
       var t = e.querySelector(".bn-time");
       if (t) t.textContent = m._state === "failed" ? "Not sent · tap to retry" : time(m.created_at);
+      var quote = e.querySelector(".bn-reply-quote");
+      if (quote) quote.remove();
+      var nextQuote = replyQuoteEl(m);
+      if (nextQuote) e.querySelector(".bn-bubble").prepend(nextQuote);
+      renderMessageExtras(m, e);
     }
     var ts = function (m) { return Date.parse(m.created_at) || 0; };
     function place(e, m) {
@@ -463,6 +584,62 @@
       var e = build(m); els.set(k, e); place(e, m);
       return true;
     }
+    async function hydrateReplies(rows) {
+      var ids = [];
+      rows.forEach(function (m) {
+        if (!m.reply_to_message_id) return;
+        var local = msgs.get(m.reply_to_message_id);
+        if (local) m._replyParent = local;
+        else if (ids.indexOf(m.reply_to_message_id) < 0) ids.push(m.reply_to_message_id);
+      });
+      if (!ids.length) return;
+      try {
+        var r = await db.from("support_messages")
+          .select("id,conversation_id,sender_id,sender_role,message_type,body,attachment_name")
+          .in("id", ids);
+        if (r.error) return;
+        var parents = new Map((r.data || []).map(function (m) { return [m.id, m]; }));
+        rows.forEach(function (m) { if (m.reply_to_message_id) m._replyParent = parents.get(m.reply_to_message_id) || m._replyParent || null; });
+      } catch (e) { /* Keep the chat usable if an old reply preview cannot be loaded. */ }
+    }
+    async function refreshReactions(showError) {
+      var ids = [];
+      msgs.forEach(function (m) { if (m.id) ids.push(m.id); });
+      if (!ids.length) return;
+      try {
+        var r = await db.from("support_message_reactions")
+          .select("message_id,user_id,emoji").in("message_id", ids);
+        if (r.error) throw r.error;
+        var grouped = new Map();
+        (r.data || []).forEach(function (item) {
+          if (!grouped.has(item.message_id)) grouped.set(item.message_id, []);
+          grouped.get(item.message_id).push(item);
+        });
+        msgs.forEach(function (m) {
+          m._reactions = m.id ? (grouped.get(m.id) || []) : [];
+          var e = els.get(keyOf(m));
+          if (e) paintReactions(m, e);
+        });
+      } catch (e) {
+        if (showError) flash("Reactions could not be loaded. Please try again.", true);
+      }
+    }
+    async function toggleReaction(m, emoji) {
+      if (!m || !m.id || REACTIONS.indexOf(emoji) < 0) return;
+      var key = m.id + ":" + emoji;
+      if (reactionBusy.has(key)) return;
+      reactionBusy.add(key);
+      try {
+        var mine = (m._reactions || []).some(function (r) { return r.user_id === user.id && r.emoji === emoji; });
+        var result = mine
+          ? await db.from("support_message_reactions").delete().eq("message_id", m.id).eq("user_id", user.id).eq("emoji", emoji)
+          : await db.from("support_message_reactions").insert({ conversation_id: cid, message_id: m.id, user_id: user.id, emoji: emoji });
+        if (result.error) throw result.error;
+        await refreshReactions(true);
+      } catch (e) {
+        flash((e && e.message) || "Your reaction could not be saved.", true);
+      } finally { reactionBusy.delete(key); }
+    }
 
     /* loading */
     async function ensureConversation() {
@@ -488,9 +665,11 @@
       var rows = await fetchLatest();
       hasMore = rows.length === PAGE;
       rows.reverse();
+      await hydrateReplies(rows);
       var firstUnread = rows.find(function (m) { return m.sender_id !== user.id && !m.read_at; });
       firstUnreadId = firstUnread ? firstUnread.id : null;
       rows.forEach(upsert);
+      await refreshReactions(false);
       decorate();
       moreEl.hidden = !hasMore;
       var div = listEl.querySelector(".bn-newdiv");
@@ -508,9 +687,11 @@
         var r = await db.from("support_messages").select("*").eq("conversation_id", cid).lt("created_at", oldest.created_at).order("created_at", { ascending: false }).limit(PAGE);
         if (r.error) throw r.error;
         var rows = r.data || [];
+        await hydrateReplies(rows);
         hasMore = rows.length === PAGE; moreEl.hidden = !hasMore;
         var before = scrollEl.scrollHeight;
         rows.reverse().forEach(upsert);
+        await refreshReactions(false);
         decorate();
         scrollEl.scrollTop += scrollEl.scrollHeight - before;
       } catch (e) { flash("Could not load earlier messages.", true); }
@@ -521,7 +702,10 @@
       if (!cid || destroyed) return;
       try {
         var stick = atBottom, incoming = false;
-        (await fetchLatest()).reverse().forEach(function (m) { if (upsert(m) && m.sender_id !== user.id) incoming = true; });
+        var rows = (await fetchLatest()).reverse();
+        await hydrateReplies(rows);
+        rows.forEach(function (m) { if (upsert(m) && m.sender_id !== user.id) incoming = true; });
+        await refreshReactions(false);
         decorate();
         if (incoming) { needsRead = true; if (stick) scrollBottom(); else { unseen++; showJump(); } maybeMarkRead(); }
       } catch (e) { /* retry on next poll */ }
@@ -537,12 +721,13 @@
     }
 
     /* realtime */
-    function onInsert(row) {
+    async function onInsert(row) {
       if (!row || msgs.has(row.id)) return;
       var mine = row.sender_id === user.id;
       if (mine && Array.from(msgs.values()).some(function (m) { return m._state === "sending"; })) return;
       var stick = atBottom;
-      upsert(row); decorate();
+      await hydrateReplies([row]);
+      upsert(row); await refreshReactions(false); decorate();
       if (!mine) {
         needsRead = true;
         if (stick && !document.hidden) { scrollBottom(); maybeMarkRead(); } else { unseen++; showJump(); }
@@ -557,6 +742,7 @@
       channel = db.channel("support-thread-" + cid + "-" + Math.random().toString(36).slice(2, 7))
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "support_messages", filter: f }, function (p) { onInsert(p.new); })
         .on("postgres_changes", { event: "UPDATE", schema: "public", table: "support_messages", filter: f }, function (p) { onUpdate(p.new); })
+        .on("postgres_changes", { event: "*", schema: "public", table: "support_message_reactions", filter: f }, function () { refreshReactions(false); })
         .subscribe(function (st) {
           if (st === "SUBSCRIBED") { setConn(true); catchUp(); }
           else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") setConn(false);
@@ -578,7 +764,7 @@
         key: "tmp-" + uuid(), id: null, conversation_id: cid, sender_id: user.id, sender_role: role,
         message_type: kindOf(file), body: text || null,
         attachment_name: file ? safeName(file.name) : null, attachment_size: file ? file.size : null, attachment_mime: file ? mimeOf(file.type) : null,
-        created_at: new Date().toISOString(), read_at: null, _state: "sending", _file: file || null, _localUrl: file ? URL.createObjectURL(file) : null
+        created_at: new Date().toISOString(), read_at: null, reply_to_message_id: replyTo && replyTo.id || null, _replyParent: replyTo || null, _state: "sending", _file: file || null, _localUrl: file ? URL.createObjectURL(file) : null
       };
       clearComposer();
       upsert(m); decorate(); scrollBottom();
@@ -596,7 +782,7 @@
           att = { attachment_path: m._path, attachment_name: m.attachment_name, attachment_mime: m.attachment_mime, attachment_size: m.attachment_size };
         }
         var r = await db.from("support_messages").insert(Object.assign({
-          conversation_id: cid, sender_id: user.id, sender_role: role, message_type: m.message_type, body: m.body
+          conversation_id: cid, sender_id: user.id, sender_role: role, message_type: m.message_type, body: m.body, reply_to_message_id: m.reply_to_message_id || null
         }, att)).select("*").single();
         if (r.error) throw r.error;
         swap(m, r.data);
@@ -629,6 +815,7 @@
       pendingFile = null; fileInput.value = "";
       if (chipUrl) { URL.revokeObjectURL(chipUrl); chipUrl = null; }
       chip.hidden = true; chip.replaceChildren();
+      clearReply();
       updateAction();
     }
     function setPending(f) {
