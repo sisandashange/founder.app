@@ -13,6 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="support-chat.js"></script>
 
 <style>
 :root{--primary:#172033;--accent:#2563eb;--accent-light:#eff6ff;--bg:#f7f8fa;--text:#172033;--muted:#667085;--border:#e7eaf0;--success:#16834a;--success-bg:#ecfdf3;--warning:#a86405;--warning-bg:#fff8e6;--danger:#b42318;--danger-bg:#fff1f0;--radius:16px;--shadow:0 2px 8px rgba(16,24,40,.025)}
@@ -198,6 +199,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <button class="tab-item" data-tab="insights-section">Income &amp; renewals</button>
       <button class="tab-item" data-tab="reports-section">Reports</button>
       <button class="tab-item" data-tab="reviews-section">Reviews</button>
+      <button class="tab-item" data-tab="support-section">Support</button>
     </nav>
 
     <section id="vendors-section">
@@ -289,6 +291,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <div id="orders-admin-list" class="card-list"><div class="empty-box">Loading bookings…</div></div>
       <button type="button" class="btn" id="load-more-bookings-btn" style="display:none;width:100%;margin-top:14px">Load older bookings</button>
     </section>
+    <section id="support-section" class="hidden">
+      <div class="section-head"><div><h2>Shop owner support</h2><div class="section-description">Private conversations with shop owners. Messages and attachments are visible only to that shop and the MFA-protected founder account.</div></div></div>
+      <div id="support-inbox-root"></div>
+    </section>
   </main>
 </div>
 
@@ -304,6 +310,7 @@ const $=id=>document.getElementById(id);
 
 let refreshInProgress=false;
 let medianFounderLinked=false;
+let supportChat=null;
 let allBookings=[];
 let bookingTotal=0;
 let bookingNextOffset=0;
@@ -460,12 +467,18 @@ async function boot(){
       if(b.dataset.tab==="orders-section"&&allBookings.length===0)loadOrders();
     });
   });
+  const supportTabButton=document.querySelector('[data-tab="support-section"]');
+  if(supportTabButton)supportTabButton.addEventListener("click",async()=>{
+    if(!(await requireFounder()))return;
+    if(!supportChat)supportChat=window.BookNowSupportChat.mountFounder({db,root:$("support-inbox-root"),onUnread:count=>{supportTabButton.textContent=count?"Support ("+count+")":"Support";}});
+  });
 
   db.auth.onAuthStateChange(event=>{
     if(event==="SIGNED_OUT"){
       medianFounderLinked=false;
       try{if(window.median?.onesignal?.logout)Promise.resolve(window.median.onesignal.logout()).catch(e=>console.warn("OneSignal logout:",e));}catch(e){}
       setDashboard(false);
+      if(supportChat){supportChat.destroy();supportChat=null;}
       updateBadge(0);
     }
   });
@@ -735,7 +748,7 @@ async function signOut(){
 }
 
 function switchTab(tabId){
-  ["vendors-section","settings-section","orders-section","reviews-section","insights-section","reports-section"].forEach(id=>$(id).classList.toggle("hidden",id!==tabId));
+  ["vendors-section","settings-section","orders-section","reviews-section","insights-section","reports-section","support-section"].forEach(id=>$(id).classList.toggle("hidden",id!==tabId));
   document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===tabId));
 }
 
