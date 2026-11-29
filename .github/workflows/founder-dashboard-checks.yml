@@ -61,7 +61,10 @@ jobs:
               '.range(offset,offset+499)',
               '.rpc("founder_list_subscription_payment_requests")',
               'bookingHasMore',
-              'Load older bookings'
+              'Load older bookings',
+              'data-tab="support-section"',
+              'id="support-inbox-root"',
+              'window.BookNowSupportChat.mountFounder'
           ]
           missing = [item for item in required if item not in source]
           if missing:
