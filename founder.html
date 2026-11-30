@@ -13,7 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/@phosphor-icons/web@2.1.1" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="support-chat.js?v=11"></script>
+<script src="support-chat.js?v=12"></script>
 
 <style>
 :root{--primary:#172033;--accent:#2563eb;--accent-light:#eff6ff;--bg:#f7f8fa;--text:#172033;--muted:#667085;--border:#e7eaf0;--success:#16834a;--success-bg:#ecfdf3;--warning:#a86405;--warning-bg:#fff8e6;--danger:#b42318;--danger-bg:#fff1f0;--radius:16px;--shadow:0 2px 8px rgba(16,24,40,.025)}
@@ -114,6 +114,25 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .rpt-item{border-top:1px solid var(--border);padding:10px 0;font-size:12px;line-height:1.6}
 .rpt-item-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rpt-link{border:0;background:transparent;color:var(--accent);font-size:12px;font-weight:700;padding:4px 0}
+/* Round polish */
+.toast-wrap{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:300;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:min(360px,calc(100vw - 28px))}
+.toast{background:#0f172a;color:#fff;padding:12px 14px;border-radius:12px;font-size:12px;font-weight:600;line-height:1.45;box-shadow:0 8px 24px rgba(15,23,42,.18);opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:none}.toast.success{background:#166534}.toast.error{background:#991b1b}.toast.info{background:#1e3a5f}
+.skeleton-card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.skeleton-line{height:12px;border-radius:6px;background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%);background-size:200% 100%;animation:founder-shine 1.2s ease-in-out infinite;margin-bottom:10px}
+.skeleton-line.short{width:35%}.skeleton-line.medium{width:55%}.skeleton-line.long{width:80%}
+@keyframes founder-shine{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skeleton-line{animation:none}}
+.nav-tabs{scrollbar-width:none}.nav-tabs::-webkit-scrollbar{display:none}
+.tab-item{transition:background .15s,color .15s,box-shadow .15s}.tab-item.active{font-weight:800}
+.summary-strip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.summary-chip{background:#fff;border:1px solid var(--border);border-radius:20px;padding:7px 12px;font-size:12px;font-weight:700;color:var(--muted)}
+.summary-chip strong{color:var(--text);margin-right:4px}
+.summary-chip.warn{background:var(--warning-bg);border-color:#f6e2b3;color:var(--warning)}.summary-chip.warn strong{color:var(--warning)}
+.section-toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:center}
+.section-toolbar .search-input{flex:1;min-width:160px}
+.empty-box strong{display:block;font-size:14px;font-weight:800;color:var(--text);margin-bottom:6px}
+.collapsible-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:28px 0 12px}
 @media(max-width:640px){
   .rpt-row{flex-wrap:nowrap}
   .rpt-row .btn{flex:1 1 0;min-width:0;padding:9px 6px;font-size:10px;white-space:normal;line-height:1.25}
@@ -204,7 +223,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   <main class="container">
     <div class="page-heading">
       <h1>Founder Dashboard</h1>
-      <p>Manage shops, subscriptions, payments and customer bookings.</p>
+      <p>Approve payments, manage shops, review reports and reply to owner support.</p>
     </div>
 
     <div id="global-message" role="status" aria-live="polite">Loading dashboard…</div>
@@ -216,10 +235,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     </div>
 
     <nav class="nav-tabs" aria-label="Founder dashboard sections">
-      <button class="tab-item active" data-tab="vendors-section">Shops &amp; approvals</button>
-      <button class="tab-item" data-tab="settings-section">Bank settings</button>
-      <button class="tab-item" data-tab="orders-section">Platform bookings</button>
-      <button class="tab-item" data-tab="insights-section">Income &amp; renewals</button>
+      <button class="tab-item active" data-tab="vendors-section">Approvals</button>
+      <button class="tab-item" data-tab="settings-section">Bank</button>
+      <button class="tab-item" data-tab="orders-section">Bookings</button>
+      <button class="tab-item" data-tab="insights-section">Income</button>
       <button class="tab-item" data-tab="reports-section">Reports</button>
       <button class="tab-item" data-tab="reviews-section">Reviews</button>
       <button class="tab-item" data-tab="support-section">Support</button>
@@ -231,8 +250,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
         <button class="btn btn-primary" id="refresh-vendors-btn"><i class="ph ph-arrows-clockwise"></i> Refresh</button>
       </div>
       <div class="notice">Verify each payment in your bank account before approving it. Open the receipt to inspect the proof. Rejecting a request lets the shop upload a new proof, and no shop data is deleted.</div>
+      <div id="approvals-summary" class="summary-strip" hidden></div>
       <div id="vendors-admin-list" class="card-list"><div class="empty-box">Loading shops…</div></div>
-      <div class="sub-heading">All shops</div>
+      <div class="collapsible-head"><div class="sub-heading">All shops</div></div>
+      <div class="section-toolbar">
+        <input class="search-input" id="shop-search" type="search" placeholder="Search shops by name, phone or category…" aria-label="Search shops">
+        <select class="search-input" id="shop-status-filter" aria-label="Filter shops" style="max-width:180px">
+          <option value="all">All statuses</option><option value="live">Live</option><option value="expired">Expired</option><option value="pending">Not live</option><option value="hidden">Hidden</option>
+        </select>
+      </div>
       <div id="shops-admin-list" class="card-list"><div class="empty-box">Loading shops…</div></div>
     </section>
 
@@ -331,6 +357,28 @@ const SUPABASE_ANON_KEY="sb_publishable_VKlDPkR9JvJr6E4bcz1HSg_OG5_xy5r";
 const FOUNDER_ID="c0c85d2f-8473-49c3-a33a-92ff5acf1e94";
 const PROOF_BUCKET="subscription-proofs";
 const $=id=>document.getElementById(id);
+function showToast(message,type="info",ms=2800){
+  const wrap=$("toast-wrap");if(!wrap||!message)return;
+  const el=document.createElement("div");el.className="toast "+type;el.textContent=message;wrap.appendChild(el);
+  requestAnimationFrame(()=>el.classList.add("show"));
+  setTimeout(()=>{el.classList.remove("show");setTimeout(()=>el.remove(),200);},ms);
+}
+function setSkeleton(containerId,count=3){
+  const el=$(containerId);if(!el)return;
+  el.replaceChildren(...Array.from({length:count},()=>{
+    const card=document.createElement("div");card.className="skeleton-card";
+    card.innerHTML='<div class="skeleton-line medium"></div><div class="skeleton-line long"></div><div class="skeleton-line short"></div>';return card;
+  }));
+}
+function emptyState(title,body){
+  const box=document.createElement("div");box.className="empty-box";
+  const strong=document.createElement("strong");strong.textContent=title;box.appendChild(strong);
+  box.appendChild(document.createTextNode(body));return box;
+}
+function bankFormFocused(){
+  const ids=["founder-bank-select","founder-acc-name","founder-acc-number","founder-branch-code"];
+  return ids.some(id=>document.activeElement&&document.activeElement.id===id);
+}
 
 let refreshInProgress=false;
 let medianFounderLinked=false;
@@ -484,6 +532,8 @@ async function boot(){
   });
   $("booking-search").addEventListener("input",renderBookings);
   $("booking-status-filter").addEventListener("change",renderBookings);
+  $("shop-search")?.addEventListener("input",()=>{if(lastStores.length)renderShops(lastStores,new Set(lastRequests.filter(r=>String(r.status||"").toUpperCase()==="PENDING").map(r=>r.store_id)));});
+  $("shop-status-filter")?.addEventListener("change",()=>{if(lastStores.length)renderShops(lastStores,new Set(lastRequests.filter(r=>String(r.status||"").toUpperCase()==="PENDING").map(r=>r.store_id)));});
 
   document.querySelectorAll("[data-tab]").forEach(b=>{
     b.addEventListener("click",()=>{
@@ -509,8 +559,8 @@ async function boot(){
 
   // Keep the app fresh: refresh when you come back to it, and every minute while it is open
   const dashboardOpen=()=>!document.hidden&&!$("admin-dashboard").classList.contains("hidden");
-  document.addEventListener("visibilitychange",()=>{if(dashboardOpen())loadAdminData();});
-  setInterval(()=>{if(dashboardOpen())loadAdminData();},60000);
+  document.addEventListener("visibilitychange",()=>{if(dashboardOpen()&&!bankFormFocused())loadAdminData();});
+  setInterval(()=>{if(dashboardOpen()&&!bankFormFocused())loadAdminData();},60000);
 
   try{
     const {data,error}=await db.auth.getSession();
@@ -798,65 +848,62 @@ async function loadAdminData(){
   }
 }
 
+function shopMatchesFilters(store,pendingIds){
+  const q=($("shop-search")?.value||"").trim().toLowerCase(),filter=$("shop-status-filter")?.value||"all";
+  const expires=store.subscription_expires_at?new Date(store.subscription_expires_at).getTime():null;
+  const live=String(store.status||"").toLowerCase()==="active"&&expires&&expires>Date.now();
+  const key=store.is_hidden?"hidden":live?"live":(expires?"expired":"pending");
+  if(filter!=="all"&&filter!==key)return false;
+  return !q||[store.store_name,store.category,store.phone_number,store.id].join(" ").toLowerCase().includes(q);
+}
+function renderApprovalsSummary(pendingCount,liveCount,total){
+  const strip=$("approvals-summary");if(!strip)return;strip.hidden=false;strip.replaceChildren();
+  [{cls:pendingCount?"summary-chip warn":"summary-chip",n:pendingCount,label:"pending payments"},{cls:"summary-chip",n:liveCount,label:"live shops"},{cls:"summary-chip",n:total,label:"registered"}].forEach(c=>{
+    const el=document.createElement("div");el.className=c.cls;const strong=document.createElement("strong");strong.textContent=String(c.n);
+    el.append(strong,document.createTextNode(" "+c.label));strip.appendChild(el);
+  });
+}
 function renderShops(storeRows,pendingIds=new Set()){
-  const list=$("shops-admin-list");
-  if(!storeRows.length){showMessage(list,"No shops registered yet.");return;
-  }
-  const now=Date.now();
-  list.replaceChildren(...storeRows.map(store=>{
+  const list=$("shops-admin-list"),now=Date.now();
+  const liveCount=storeRows.filter(s=>String(s.status||"").toLowerCase()==="active"&&s.subscription_expires_at&&new Date(s.subscription_expires_at).getTime()>now).length;
+  renderApprovalsSummary(Number($("stat-pending").textContent)||pendingIds.size,liveCount,storeRows.length);
+  const filtered=storeRows.filter(s=>shopMatchesFilters(s,pendingIds));
+  if(!storeRows.length){list.replaceChildren(emptyState("No shops yet","When owners register, they will appear here for review."));return;}
+  if(!filtered.length){list.replaceChildren(emptyState("No matching shops","Try a different search or status filter."));return;}
+  list.replaceChildren(...filtered.map(store=>{
     const expires=store.subscription_expires_at?new Date(store.subscription_expires_at).getTime():null;
     const live=String(store.status||"").toLowerCase()==="active"&&expires&&expires>now;
     const daysLeft=expires?Math.ceil((expires-now)/86400000):null;
-
-    const card=document.createElement("article");
-    card.className="vendor-card";
-    const top=document.createElement("div");
-    top.className="vendor-top";
-    const details=document.createElement("div");
-    details.style.minWidth="0";
+    const card=document.createElement("article");card.className="vendor-card";
+    const top=document.createElement("div");top.className="vendor-top";
+    const details=document.createElement("div");details.style.minWidth="0";
     addText(details,"div","vendor-title",(store.store_name||"Unnamed shop")+" — "+(store.category||"STORE"));
     addText(details,"div","vendor-meta","Contact: "+(store.phone_number||"Not provided"));
     addText(details,"div","vendor-meta","Registered: "+safeDate(store.created_at));
-    addText(details,"div","vendor-meta",
-      expires?(live?`Subscription ends ${safeDate(store.subscription_expires_at)} (${daysLeft} day${daysLeft===1?"":"s"} left)`
-                   :`Subscription ended ${safeDate(store.subscription_expires_at)}`)
-             :"No subscription yet");
+    addText(details,"div","vendor-meta",expires?(live?`Subscription ends ${safeDate(store.subscription_expires_at)} (${daysLeft} day${daysLeft===1?"":"s"} left)`:`Subscription ended ${safeDate(store.subscription_expires_at)}`):"No subscription yet");
     const badge=document.createElement("span");
     badge.className=badgeClass(live?"active":(String(store.status||"").toLowerCase()==="active"?"expired":store.status));
     badge.textContent=live?"LIVE":(String(store.status||"").toLowerCase()==="active"?"EXPIRED":String(store.status||"pending").replaceAll("_"," ").toUpperCase());
     if(store.is_hidden){badge.className=badgeClass("rejected");badge.textContent="HIDDEN";}
-    top.append(details,badge);
-    card.appendChild(top);
+    top.append(details,badge);card.appendChild(top);
     if(!live&&!pendingIds.has(store.id)){
-      const actions=document.createElement("div");
-      actions.className="actions";
+      const actions=document.createElement("div");actions.className="actions";
       addText(actions,"span","small-note","Not live yet. Give a free first month to switch this shop on for 30 days.");
-      const give=document.createElement("button");
-      give.type="button";
-      give.className="btn btn-success";
-      give.textContent="Give free month";
-      give.addEventListener("click",()=>giveFreeMonth(store,give));
-      actions.appendChild(give);
-      card.appendChild(actions);
+      const give=document.createElement("button");give.type="button";give.className="btn btn-success";give.textContent="Give free month";
+      give.addEventListener("click",()=>giveFreeMonth(store,give));actions.appendChild(give);card.appendChild(actions);
     }
-    const vis=document.createElement("div");
-    vis.className="actions";
+    const vis=document.createElement("div");vis.className="actions";
     addText(vis,"span","small-note",store.is_hidden?("Hidden from customers"+(store.hidden_reason?": "+store.hidden_reason:"")+"."):"Customers can see this shop when it is live.");
-    const vb=document.createElement("button");
-    vb.type="button";
-    vb.className=store.is_hidden?"btn btn-success":"btn";
+    const vb=document.createElement("button");vb.type="button";vb.className=store.is_hidden?"btn btn-success":"btn";
     vb.textContent=store.is_hidden?"Show to customers":"Hide from customers";
-    vb.addEventListener("click",()=>setShopHidden(store,!store.is_hidden,"",vb));
-    vis.appendChild(vb);
-    card.appendChild(vis);
-    return card;
+    vb.addEventListener("click",()=>setShopHidden(store,!store.is_hidden,"",vb));vis.appendChild(vb);card.appendChild(vis);return card;
   }));
 }
 
 async function loadStoresAndPayments(){
   const container=$("vendors-admin-list");
-  showMessage(container,"Loading shops and payment requests…");
-  showMessage($("shops-admin-list"),"Loading shops…");
+  setSkeleton("vendors-admin-list",2);
+  setSkeleton("shops-admin-list",3);
 
   const storeRows=[];
   try{
@@ -907,7 +954,7 @@ async function loadStoresAndPayments(){
   loadReportsAdmin().catch(()=>{});
   container.replaceChildren();
 
-  if(!pending.length){showMessage(container,"No pending subscription payment requests.");return;}
+  if(!pending.length){container.replaceChildren(emptyState("No pending payments","New subscription proofs will show up here for review."));return;}
 
   pending.forEach(request=>{
     const store=storeRows.find(s=>s.id===request.store_id);
@@ -1234,6 +1281,7 @@ async function loadReviewsAdmin(){
         btn.disabled=true;
         const {error:upErr}=await db.from("reviews").update({is_hidden:!r.is_hidden}).eq("id",r.id);
         if(upErr){alert("Could not update the review: "+upErr.message);btn.disabled=false;return;}
+        showToast(r.is_hidden?"Review is visible again.":"Review hidden from customers.","success");
         loadReviewsAdmin();
       });
       actions.appendChild(btn);
@@ -1264,7 +1312,7 @@ async function setShopHidden(store,hide,reasonHint,button){
     const {data,error}=await db.rpc("set_shop_hidden",{p_store_id:store.id,p_hidden:hide,p_reason:reason||null});
     if(error)throw error;
     if(data&&data.success===false)throw new Error(data.message||"Could not update the shop.");
-    alert(hide?name+" is now hidden from customers.":name+" is visible to customers again.");
+    showToast(hide?name+" hidden from customers.":name+" visible again.","success");
     await loadAdminData();
   }catch(error){
     alert("Could not update the shop: "+error.message);
@@ -1283,7 +1331,7 @@ async function giveFreeMonth(store,button){
     const {data,error}=await db.rpc("grant_free_month",{p_store_id:store.id});
     if(error)throw error;
     if(data&&data.success===false)throw new Error(data.message||"Could not give a free month.");
-    alert((store.store_name||"The shop")+" is now live for 30 days.");
+    showToast((store.store_name||"Shop")+" is live for 30 days.","success");
     await loadAdminData();
   }catch(error){
     alert("Free month failed: "+error.message);
@@ -1319,7 +1367,7 @@ async function approvePaymentRequest(requestId,button){
     const {data,error}=await db.rpc("approve_subscription_payment",{p_request_id:requestId});
     if(error)throw error;
     if(data&&data.success===false)throw new Error(data.message||"Approval was rejected.");
-    alert("Payment request approved. The shop is now live for 30 days.");
+    showToast("Payment approved. Shop is live for 30 days.","success");
     await loadAdminData();
   }catch(error){
     alert("Approval failed: "+error.message);
@@ -1338,7 +1386,7 @@ async function rejectPaymentRequest(requestId,button){
     const {data,error}=await db.rpc("reject_subscription_payment",{p_request_id:requestId});
     if(error)throw error;
     if(data&&data.success===false)throw new Error(data.message||"Rejection failed.");
-    alert("Payment request rejected.");
+    showToast("Payment request rejected.","info");
     await loadAdminData();
   }catch(error){
     alert("Rejection failed: "+error.message);
@@ -1387,6 +1435,7 @@ async function saveFounderBank(){
     }).eq("id",1);
     if(error)throw error;
     showInlineMessage($("bank-message"),"Bank details saved successfully.");
+    showToast("Bank details saved.","success");
   }catch(error){
     showInlineMessage($("bank-message"),"Saving failed: "+error.message,"error");
   }finally{
@@ -1488,7 +1537,7 @@ function renderBookings(){
     const status=String(b.status||"pending").toLowerCase();
     if(statusFilter!=="all"&&status!==statusFilter)return false;
     const service=serviceById[b.service_id];
-    const text=[b.customer_name,b.customer_phone,b.payment_ref,b.status,b.payment_status,b.payment_method,b.id,service?.title].join(" ").toLowerCase();
+    const text=[b.customer_name,b.customer_phone,b.payment_ref,b.status,b.payment_status,b.payment_method,b.id,service?.title,storeNameById[b.store_id]].join(" ").toLowerCase();
     return !query||text.includes(query);
   });
 
@@ -1511,6 +1560,8 @@ function renderBookings(){
     details.style.minWidth="0";
 
     addText(details,"div","order-title",(b.customer_name||"Customer")+" ("+(b.customer_phone||"N/A")+")");
+    const shopName=storeNameById[b.store_id]||"Unknown shop";
+    addText(details,"div","vendor-meta","Shop: "+shopName);
     addText(details,"div","order-time","Booking created: "+safeDate(b.created_at));
     const appointmentLabel=appointmentDateLabel(b);
     if(appointmentLabel!=="Not provided")addText(details,"div","vendor-meta","Appointment: "+appointmentLabel+(Number(b.duration_minutes)>30?" ("+b.duration_minutes+" min)":""));
@@ -1555,5 +1606,6 @@ document.addEventListener("DOMContentLoaded",boot);
 })();
 </script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(err){console.warn("Founder service worker registration failed:",err);});});}</script>
+<div class="toast-wrap" id="toast-wrap" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>
