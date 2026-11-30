@@ -960,6 +960,28 @@
       wrap.innerHTML = EMPTY;
       loadInbox();
     }
+    async function openStore(storeId) {
+      if (!storeId) throw new Error("A shop was not selected.");
+      var sr = await db.from("stores").select("store_name").eq("id", storeId).maybeSingle();
+      if (sr.error) throw sr.error;
+      var name = (sr.data && sr.data.store_name) || "Shop";
+      var r = await db.from("support_conversations").select("id").eq("store_id", storeId).maybeSingle();
+      if (r.error) throw r.error;
+      var id = r.data && r.data.id;
+      if (!id) {
+        var c = await db.from("support_conversations").insert({ store_id: storeId }).select("id").single();
+        if (c.error && c.error.code === "23505") {
+          var again = await db.from("support_conversations").select("id").eq("store_id", storeId).single();
+          if (again.error) throw again.error;
+          id = again.data.id;
+        } else if (c.error) {
+          throw new Error("This shop has not started a chat yet, and a new one could not be created: " + c.error.message);
+        } else {
+          id = c.data.id;
+        }
+      }
+      openConversation(id, name);
+    }
     root.querySelector("[data-refresh]").addEventListener("click", loadInbox);
     channel = db.channel("support-founder-inbox-" + Math.random().toString(36).slice(2, 7))
       .on("postgres_changes", { event: "*", schema: "public", table: "support_conversations" }, loadSoon)
@@ -971,6 +993,7 @@
     }).catch(function (e) { list.replaceChildren(el("div", "bn-inbox-empty", (e && e.message) || "Could not load the inbox.")); });
 
     return {
+      open: openStore,
       destroy: function () {
         destroyed = true; clearTimeout(loadTimer); lock(false);
         if (viewport) { viewport.removeEventListener("resize", syncViewport); viewport.removeEventListener("scroll", syncViewport); }
