@@ -1373,6 +1373,10 @@
         return b;
       }));
     }
+    function storeNameFromList(storeId) {
+      var item = list.querySelector(".bn-inbox-item.active strong");
+      return item ? item.textContent : "";
+    }
     function loadSoon() { clearTimeout(loadTimer); loadTimer = setTimeout(loadInbox, 250); }
     function openConversation(id, name) {
       if (thread) thread.destroy();
@@ -1399,6 +1403,20 @@
     }).catch(function (e) { list.replaceChildren(el("div", "bn-inbox-empty", (e && e.message) || "Could not load the inbox.")); });
 
     return {
+      open: async function (storeId) {
+        if (!storeId) throw new Error("Missing shop.");
+        var r = await db.from("support_conversations").select("id, store_id, stores(store_name)").eq("store_id", storeId).maybeSingle();
+        if (r.error) throw r.error;
+        if (!r.data) {
+          var created = await db.from("support_conversations").insert({ store_id: storeId }).select("id, store_id, stores(store_name)").single();
+          if (created.error) throw created.error;
+          var createdStore = Array.isArray(created.data.stores) ? created.data.stores[0] : created.data.stores;
+          openConversation(created.data.id, (createdStore && createdStore.store_name) || "Shop");
+          return;
+        }
+        var st = Array.isArray(r.data.stores) ? r.data.stores[0] : r.data.stores;
+        openConversation(r.data.id, (st && st.store_name) || storeNameFromList(storeId) || "Shop");
+      },
       destroy: function () {
         destroyed = true; clearTimeout(loadTimer); lock(false);
         if (viewport) { viewport.removeEventListener("resize", syncViewport); viewport.removeEventListener("scroll", syncViewport); }
