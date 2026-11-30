@@ -720,7 +720,7 @@ async function togglePush(){
     if(button)button.disabled=true;
     try{
       await enableMedianFounderAlerts();
-      $("global-message").textContent="Founder phone alerts are on. You'll be notified when a shop submits payment proof or a customer reports a shop.";
+      $("global-message").textContent="Founder phone alerts are on. You'll be notified about new bookings, new shop registrations, shop-owner support messages, payment proofs and shop reports.";
     }catch(e){
       setPushChoice("off");
       medianFounderLinked=false;
