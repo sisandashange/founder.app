@@ -37,7 +37,9 @@
     tick2: '<path d="m1.5 12.5 4.5 4.5L16 7M8.5 15.5l1.5 1.5L21 6.5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
-    refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>'
+    refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>',
+    smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+    keyboard: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h.01M17 13h.01M9 15.5h6"/>'
   };
   function svg(name, size) {
     var filled = name === "play" || name === "pause";
@@ -95,7 +97,7 @@
         var a = el("a", "", part);
         a.href = part; a.target = "_blank"; a.rel = "noopener noreferrer";
         parent.appendChild(a);
-      } else if (part) parent.appendChild(document.createTextNode(part));
+      } else if (part) emojify(part, parent);
     });
   }
   function lock(on) {
@@ -137,6 +139,59 @@
     if (ptr.spacer) ptr.spacer.remove();
     ptr.spacer = null;
     window.scrollTo(0, ptr.saved);
+  }
+
+  /* ---------- Apple-style emoji (images), used in the picker and inside messages ---------- */
+  var EMOJI_BASE = "https://cdnjs.cloudflare.com/ajax/libs/emoji-datasource-apple/15.0.1/img/apple/64/";
+  var EMO_RE = /(\p{Regional_Indicator}{2}|[#*0-9]\uFE0F\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)\p{Emoji_Modifier}?(?:\u200D(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})\uFE0F?\p{Emoji_Modifier}?)*)/gu;
+  var EMOJI_CATS = [
+    { n: "Smileys", i: "😀", l: "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👻 👽 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊 🫠 🫡" },
+    { n: "People", i: "👋", l: "👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦵 🦶 👂 👃 🧠 👀 👁️ 👅 👄 🫶 👶 🧒 👦 👧 🧑 👨 👩 🧔 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🙇 🤦 🤷 💆 💇 🚶 🏃 💃 🕺 👯 🧘" },
+    { n: "Nature", i: "🐶", l: "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🐢 🐍 🦎 🐙 🦑 🦐 🐠 🐟 🐬 🐳 🦈 🐊 🐘 🦒 🦓 🐪 🐄 🐑 🐐 🌵 🎄 🌲 🌳 🌴 🌱 🌿 ☘️ 🍀 🍁 🍂 🍃 🌺 🌻 🌹 🌷 🌼 🌸 💐 ☀️ 🌤️ ⛅ ☁️ 🌧️ ⛈️ 🌈 ⭐ 🌟 ✨ ⚡ 🔥 💧 🌊 ❄️ 🌙 🌍" },
+    { n: "Food", i: "🍔", l: "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🥦 🥕 🌽 🌶️ 🥔 🍞 🥐 🧀 🍳 🥞 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🥪 🌮 🌯 🥗 🍝 🍜 🍲 🍛 🍣 🍱 🍤 🍙 🍚 🍦 🍩 🍪 🎂 🍰 🧁 🍫 🍬 🍭 🍿 ☕ 🍵 🥤 🍺 🍻 🥂 🍷 🍹 🍾" },
+    { n: "Activity", i: "⚽", l: "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🥊 🥋 ⛳ 🎣 🎿 🏆 🥇 🥈 🥉 🏅 🎖️ 🎫 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🎻 🎲 🎯 🎳 🎮 🎰 🧩 💈 ✂️" },
+    { n: "Travel", i: "🚗", l: "🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🚚 🚛 🚜 🛵 🏍️ 🚲 ✈️ 🚀 🚁 ⛵ 🚤 🚢 🚂 🚉 🏠 🏡 🏢 🏬 🏥 🏦 🏨 🏪 🏫 🏭 ⛪ 🕌 🗼 🗽 🌅 🌆 🌃 ⛺ 🏖️ 🏝️ ⛰️" },
+    { n: "Objects", i: "💡", l: "⌚ 📱 💻 ⌨️ 🖥️ 🖨️ 🖱️ 💾 📷 📹 🎥 📞 ☎️ 📺 📻 ⏰ ⏳ 🔋 🔌 💡 🔦 💸 💵 💴 💶 💷 💰 💳 💎 ⚖️ 🔧 🔨 🛠️ 🔒 🔓 🔑 🧰 🧲 💣 🔪 ✉️ 📧 📦 📫 📝 📁 📂 📅 📆 📈 📉 📊 📋 📌 📍 📎 ✏️ 🖊️ 📖 📚 🔔 🔕 📢 🎁 🎉 🎊 🛒 🧾" },
+    { n: "Symbols", i: "❤️", l: "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💯 ✅ ❌ ❎ ⭕ ❗ ❓ ❕ ❔ ‼️ ⁉️ ⚠️ 🚫 ⛔ ♻️ ✔️ ➕ ➖ ➗ ✖️ 💲 ™️ ©️ ®️ 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ ▶️ ⏸️ ⏹️ ⏺️ ⏩ ⏪ 🔄 🔁 🔙 🔚 🔛 🔝 🆗 🆕 🆓 🆒 🆙 💤 💬 💭 🗯️ 🔊 🔇 🎵 🎶 ➡️ ⬅️ ⬆️ ⬇️ ↗️ ↘️ ↙️ ↖️ 🏁 🚩 🏳️ 🏴 🇿🇦 🇺🇸 🇬🇧 🇳🇬 🇿🇼 🇲🇿 🇧🇼 🇳🇦 🇰🇪 🇬🇭 🇮🇳 🇨🇳 🇧🇷 🇵🇹 🇫🇷 🇩🇪 🇪🇸 🇮🇹" }
+  ];
+  function emojiUrls(ch) {
+    var cps = Array.from(ch).map(function (c) { return c.codePointAt(0).toString(16).padStart(4, "0"); });
+    var out = [cps.join("-")];
+    var bare = cps.filter(function (x) { return x !== "fe0f"; });
+    if (bare.length !== cps.length) out.push(bare.join("-"));
+    else out.push([bare[0], "fe0f"].concat(bare.slice(1)).join("-"));
+    return out.map(function (u) { return EMOJI_BASE + u + ".png"; });
+  }
+  function emojiImg(ch, cls, lazy) {
+    var img = el("img", cls || "bn-emo");
+    var urls = emojiUrls(ch), i = 0;
+    img.alt = ch; img.draggable = false;
+    if (lazy) img.loading = "lazy";
+    img.onerror = function () {
+      i++;
+      if (i < urls.length) img.src = urls[i];
+      else img.replaceWith(document.createTextNode(ch));
+    };
+    img.src = urls[0];
+    return img;
+  }
+  function emojify(text, parent) {
+    var last = 0, m;
+    EMO_RE.lastIndex = 0;
+    while ((m = EMO_RE.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      parent.appendChild(emojiImg(m[0], "bn-emo"));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function onlyEmoji(text) {
+    var found = String(text).match(EMO_RE) || [];
+    return found.length > 0 && found.length <= 3 && String(text).replace(EMO_RE, "").trim() === "";
+  }
+  function recentEmoji() { try { return JSON.parse(localStorage.getItem("bn_emoji_recent") || "[]"); } catch (e) { return []; } }
+  function rememberEmoji(ch) {
+    try { localStorage.setItem("bn_emoji_recent", JSON.stringify([ch].concat(recentEmoji().filter(function (x) { return x !== ch; })).slice(0, 24))); } catch (e) {}
   }
 
   /* ---------- styles ---------- */
@@ -219,6 +274,15 @@
       ".bn-lightbox{position:fixed;inset:0;z-index:400;display:flex;align-items:center;justify-content:center;background:rgba(8,14,26,.92);padding:16px}",
       ".bn-lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}",
       ".bn-lb-x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff}",
+      ".bn-emo{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.25em;margin:0 1px}",
+      ".bn-text.big{font-size:34px;line-height:1.15}.bn-text.big .bn-emo{width:1.05em;height:1.05em;vertical-align:-.15em}",
+      ".bn-emoji{flex:0 0 auto;display:flex;flex-direction:column;height:260px;background:#fff;border-top:1px solid #e6ebf2}",
+      ".bn-emo-tabs{display:flex;gap:2px;padding:4px 6px;border-bottom:1px solid #eef1f6;overflow-x:auto;flex:0 0 auto}",
+      ".bn-emo-tab{flex:0 0 40px;height:36px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;opacity:.55}",
+      ".bn-emo-tab.active{background:#eaf2ff;opacity:1}.bn-emo-tab img{width:22px;height:22px}",
+      ".bn-emo-grid{flex:1;min-height:0;overflow-y:auto;padding:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));grid-auto-rows:42px;align-content:start;overscroll-behavior:contain}",
+      ".bn-emo-grid button{display:grid;place-items:center;border:0;border-radius:10px;background:transparent;padding:0}",
+      ".bn-emo-grid button:active{background:#f1f4f9}.bn-emo-grid img{width:30px;height:30px}",
       /* founder inbox */
       ".bn-founder{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:14px;align-items:stretch}",
       ".bn-inbox-card{min-width:0;background:#fff;border:1px solid #e0e6ef;border-radius:20px;padding:8px;height:min(720px,76vh);min-height:480px;overflow-y:auto}",
@@ -289,15 +353,17 @@
           '<div class="bn-rec" data-rec hidden></div>' +
           '<div class="bn-row" data-row>' +
             '<input type="file" data-file hidden accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,audio/*">' +
-            '<button type="button" class="bn-icon" data-attach aria-label="Attach a file">' + svg("clip") + '</button>' +
+            '<button type="button" class="bn-icon" data-emoji-btn aria-label="Show emoji">' + svg("smile") + '</button>' +
             '<textarea data-text rows="1" maxlength="4000" placeholder="Type a message" aria-label="Message"></textarea>' +
+            '<button type="button" class="bn-icon" data-attach aria-label="Attach a file">' + svg("clip") + '</button>' +
             '<button type="button" class="bn-icon bn-act" data-action></button></div>' +
-          '<div class="bn-status" data-status role="status" aria-live="polite" hidden></div></div></div>';
+          '<div class="bn-status" data-status role="status" aria-live="polite" hidden></div></div>' +
+        '<div class="bn-emoji" data-emoji hidden><div class="bn-emo-tabs" data-emo-tabs></div><div class="bn-emo-grid" data-emo-grid></div></div></div>';
 
     var q = function (s) { return root.querySelector(s); };
     if (opts.onBack) {
       root.addEventListener("touchmove", function (e) {
-        if (!e.target.closest(".bn-scroll") && !e.target.closest("textarea")) e.preventDefault();
+        if (!e.target.closest(".bn-scroll, .bn-emo-grid, .bn-emo-tabs, textarea")) e.preventDefault();
       }, { passive: false });
     }
     var scrollEl = q("[data-scroll]"), listEl = q("[data-list]"), emptyEl = q("[data-empty]");
@@ -441,7 +507,7 @@
       var wrap = el("div", "bn-msg " + (mine ? "mine" : "theirs"));
       var bubble = el("div", "bn-bubble");
       if (m.attachment_path || m._localUrl) bubble.appendChild(attachEl(m));
-      if (m.body) { var p = el("p", "bn-text"); linkify(m.body, p); bubble.appendChild(p); }
+      if (m.body) { var p = el("p", "bn-text" + (onlyEmoji(m.body) ? " big" : "")); linkify(m.body, p); bubble.appendChild(p); }
       var meta = el("div", "bn-meta");
       meta.appendChild(el("span", "bn-time", time(m.created_at)));
       if (mine) meta.appendChild(tickEl(m));
@@ -686,6 +752,44 @@
         if (hasContent()) submit(ta.value.trim(), pendingFile);
       }
     });
+    /* emoji picker */
+    var emoBtn = q("[data-emoji-btn]"), emoPanel = q("[data-emoji]"), emoOpen = false, emoCat = 0;
+    function insertEmoji(ch) {
+      var a = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+      var b = ta.selectionEnd == null ? a : ta.selectionEnd;
+      if (ta.value.length - (b - a) + ch.length > 4000) return;
+      ta.setRangeText(ch, a, b, "end");
+      autosize(); updateAction(); rememberEmoji(ch);
+    }
+    function renderEmoji() {
+      var cats = EMOJI_CATS.map(function (c) { return { i: c.i, n: c.n, l: c.l.split(" ") }; });
+      var rec = recentEmoji();
+      if (rec.length) cats.unshift({ i: "\u{1F558}", n: "Recent", l: rec });
+      if (emoCat >= cats.length) emoCat = 0;
+      var tabs = q("[data-emo-tabs]"), grid = q("[data-emo-grid]");
+      tabs.replaceChildren.apply(tabs, cats.map(function (c, idx) {
+        var t = el("button", "bn-emo-tab" + (idx === emoCat ? " active" : "")); t.type = "button"; t.setAttribute("aria-label", c.n);
+        t.appendChild(emojiImg(c.i, "", false));
+        t.addEventListener("click", function () { emoCat = idx; renderEmoji(); });
+        return t;
+      }));
+      grid.scrollTop = 0;
+      grid.replaceChildren.apply(grid, cats[emoCat].l.map(function (ch) {
+        var b = el("button"); b.type = "button"; b.setAttribute("aria-label", ch);
+        b.appendChild(emojiImg(ch, "", true));
+        b.addEventListener("click", function () { insertEmoji(ch); });
+        return b;
+      }));
+    }
+    function setEmoji(open) {
+      emoOpen = open; emoPanel.hidden = !open;
+      emoBtn.innerHTML = svg(open ? "keyboard" : "smile");
+      emoBtn.setAttribute("aria-label", open ? "Show keyboard" : "Show emoji");
+      if (open) { ta.blur(); renderEmoji(); if (atBottom) setTimeout(scrollBottom, 0); }
+    }
+    emoBtn.addEventListener("click", function () { if (emoOpen) { setEmoji(false); ta.focus(); } else setEmoji(true); });
+    ta.addEventListener("focus", function () { if (emoOpen) setEmoji(false); });
+
     var backBtn = q("[data-back]");
     if (opts.onBack) backBtn.addEventListener("click", opts.onBack);
 
