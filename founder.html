@@ -95,6 +95,29 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .analytics-label{font-size:11px;color:var(--muted);font-weight:600;line-height:1.5}
 .analytics-value{font-size:22px;font-weight:800;margin-top:8px;letter-spacing:-.6px}
 .filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,200px);gap:10px;margin-bottom:15px}
+.rpt-filters{display:flex;gap:8px;margin:0 0 16px;overflow-x:auto}
+.rpt-chip{border:1px solid var(--border);background:#fff;color:var(--muted);border-radius:20px;padding:8px 14px;font-size:12px;font-weight:700;white-space:nowrap}
+.rpt-chip.active{background:var(--text);border-color:var(--text);color:#fff}
+.rpt-reasons{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.rpt-pill{background:#f1f5f9;color:#344054;border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700}
+.rpt-pill.scam{background:var(--danger-bg);color:var(--danger)}
+.rpt-actions{background:#f8fafc;border-radius:12px;padding:12px;margin-top:14px}
+.rpt-actions .small-note{margin-bottom:10px}
+.rpt-row{display:flex;gap:8px;flex-wrap:wrap}
+.rpt-row .btn{flex:1;min-width:120px}
+.rpt-row+.rpt-row{margin-top:8px}
+.btn-outline-danger{background:#fff;color:var(--danger);border-color:#f2c4c0}
+.btn-outline-danger:hover{background:var(--danger-bg)}
+.rpt-list{margin-top:12px;border-top:1px solid var(--border);padding-top:4px}
+.rpt-list summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--accent);padding:8px 0;list-style:none}
+.rpt-list summary::-webkit-details-marker{display:none}
+.rpt-item{border-top:1px solid var(--border);padding:10px 0;font-size:12px;line-height:1.6}
+.rpt-item-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rpt-link{border:0;background:transparent;color:var(--accent);font-size:12px;font-weight:700;padding:4px 0}
+@media(max-width:640px){
+  .rpt-row{flex-wrap:nowrap}
+  .rpt-row .btn{flex:1 1 0;min-width:0;padding:9px 6px;font-size:10px;white-space:normal;line-height:1.25}
+}
 @media(max-width:640px){
   .account-label{display:none}
   .top-nav{padding:12px 12px;gap:8px}
@@ -252,9 +275,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 
     <section id="reports-section" class="hidden">
       <div class="section-head">
-        <div><h2>Shop reports</h2><div class="section-description">Reports from customers. Check the shop, then mark the report as handled.</div></div>
+        <div><h2>Shop reports</h2><div class="section-description">Reports from customers, grouped by shop. Check the shop, then mark the reports as handled.</div></div>
         <button class="btn btn-primary" id="refresh-reports-btn"><i class="ph ph-arrows-clockwise"></i> Refresh</button>
       </div>
+      <div id="reports-filter-bar" class="rpt-filters"></div>
       <div id="reports-admin-list" class="card-list"><div class="empty-box">Loading reports…</div></div>
     </section>
 
@@ -1035,56 +1059,147 @@ function renderInsights(){
 }
 
 const REPORT_LABELS={wrong_info:"Wrong information",unsafe:"Unsafe or treated badly",scam:"Looks like a scam",other:"Something else"};
+const REPORT_SHORT={wrong_info:"wrong info",unsafe:"unsafe",scam:"scam",other:"other"};
+let reportRows=[];
+let reportFilter="new";
+
 async function loadReportsAdmin(){
   const container=$("reports-admin-list");
   try{
-    const {data,error}=await db.from("shop_reports").select("id,store_id,reason,details,contact,status,created_at").order("created_at",{ascending:false}).limit(100);
+    const {data,error}=await db.from("shop_reports").select("id,store_id,reason,details,contact,status,created_at").order("created_at",{ascending:false}).limit(300);
     if(error)throw error;
-    const rows=data||[];
-    const open=rows.filter(r=>r.status==="new").length;
-    const tab=document.querySelector('[data-tab="reports-section"]');
-    if(tab)tab.textContent=open?`Reports (${open})`:"Reports";
-    if(!rows.length){showMessage(container,"No reports. Customers can report a shop from its page.");return;}
-    container.replaceChildren(...rows.map(r=>{
-      const card=document.createElement("article");card.className="vendor-card";
-      const top=document.createElement("div");top.className="vendor-top";
-      const det=document.createElement("div");det.style.minWidth="0";
-      addText(det,"div","vendor-title",(storeNameById[r.store_id]||"Shop")+" — "+(REPORT_LABELS[r.reason]||r.reason));
-      addText(det,"div","vendor-meta",safeDate(r.created_at));
-      if(r.details)addText(det,"div","vendor-meta","\u201C"+r.details+"\u201D");
-      if(r.contact)addText(det,"div","vendor-meta","Reporter contact: "+r.contact);
-      const badge=document.createElement("span");badge.className=badgeClass(r.status==="new"?"pending":"completed");badge.textContent=r.status==="new"?"NEW":"HANDLED";
-      top.append(det,badge);
-      const actions=document.createElement("div");actions.className="actions";
-      addText(actions,"span","small-note","Check the shop's page and details before deciding.");
-      const btn=document.createElement("button");btn.type="button";btn.className=r.status==="new"?"btn btn-success":"btn";btn.textContent=r.status==="new"?"Mark handled":"Reopen";
-      btn.addEventListener("click",async()=>{
-        btn.disabled=true;
-        const {error:upErr}=await db.from("shop_reports").update({status:r.status==="new"?"handled":"new"}).eq("id",r.id);
-        if(upErr){alert("Could not update the report: "+upErr.message);btn.disabled=false;return;}
-        loadReportsAdmin();
-      });
-      const store=lastStores.find(s=>s.id===r.store_id);
-      const wa=waNumber(store&&store.phone_number);
-      const owner=document.createElement("button");
-      owner.type="button";owner.className="btn";owner.disabled=!wa;
-      owner.textContent=wa?"Message the owner":"No owner phone";
-      owner.addEventListener("click",()=>{
-        const text=`Hi ${store.store_name||""}, BOOK.NOW received a report about your listing (${REPORT_LABELS[r.reason]||"a concern"}). Please contact us on 075 297 8917 so we can sort it out. Thank you.`;
-        window.open("https://wa.me/"+wa+"?text="+encodeURIComponent(text),"_blank","noopener");
-      });
-      const isHidden=!!(store&&store.is_hidden);
-      const hide=document.createElement("button");
-      hide.type="button";hide.disabled=!store;
-      hide.className=isHidden?"btn btn-success":"btn btn-danger";
-      hide.textContent=isHidden?"Show shop":"Hide shop";
-      hide.addEventListener("click",()=>setShopHidden(store,!isHidden,REPORT_LABELS[r.reason]||"",hide));
-      actions.append(btn,owner,hide);card.append(top,actions);return card;
-    }));
+    reportRows=data||[];
+    renderReports();
   }catch(error){
     showMessage(container,"Could not load reports: "+error.message,true);
     throw error;
   }
+}
+
+async function setReportStatus(ids,status){
+  if(!ids.length)return;
+  const {error}=await db.from("shop_reports").update({status}).in("id",ids);
+  if(error){alert("Could not update the reports: "+error.message);return;}
+  await loadReportsAdmin();
+}
+
+async function openSupportFor(storeId,button){
+  const tab=document.querySelector('[data-tab="support-section"]');
+  const old=button.textContent;
+  button.disabled=true;button.textContent="Opening…";
+  try{
+    if(!supportChat&&tab)tab.click();
+    for(let i=0;i<50&&!supportChat;i++)await new Promise(r=>setTimeout(r,100));
+    if(!supportChat)throw new Error("Support chat is not ready. Open the Support tab once, then try again.");
+    await supportChat.open(storeId);
+    window.scrollTo({top:0,behavior:"smooth"});
+  }catch(e){
+    alert(e.message||"Could not open the chat.");
+  }finally{
+    button.disabled=false;button.textContent=old;
+  }
+}
+
+function renderReports(){
+  const container=$("reports-admin-list");
+  const open=reportRows.filter(r=>r.status==="new").length;
+  const tab=document.querySelector('[data-tab="reports-section"]');
+  if(tab)tab.textContent=open?"Reports ("+open+")":"Reports";
+
+  const bar=$("reports-filter-bar");
+  bar.replaceChildren(...[["new","New ("+open+")"],["handled","Handled ("+(reportRows.length-open)+")"],["all","All ("+reportRows.length+")"]].map(([key,label])=>{
+    const b=document.createElement("button");
+    b.type="button";b.className="rpt-chip"+(reportFilter===key?" active":"");b.textContent=label;
+    b.addEventListener("click",()=>{reportFilter=key;renderReports();});
+    return b;
+  }));
+
+  const shown=reportRows.filter(r=>reportFilter==="all"||(reportFilter==="new"?r.status==="new":r.status!=="new"));
+  if(!shown.length){
+    showMessage(container,reportFilter==="new"?"No new reports. Customers can report a shop from its page.":"Nothing here yet.");
+    return;
+  }
+
+  const groups=new Map();
+  shown.forEach(r=>{if(!groups.has(r.store_id))groups.set(r.store_id,[]);groups.get(r.store_id).push(r);});
+  const ordered=[...groups.entries()].sort((a,b)=>{
+    const na=a[1].filter(r=>r.status==="new").length,nb=b[1].filter(r=>r.status==="new").length;
+    return nb-na||new Date(b[1][0].created_at)-new Date(a[1][0].created_at);
+  });
+
+  container.replaceChildren(...ordered.map(([storeId,rows])=>{
+    const store=lastStores.find(s=>s.id===storeId);
+    const name=storeNameById[storeId]||"Shop";
+    const newIds=rows.filter(r=>r.status==="new").map(r=>r.id);
+    const handledIds=rows.filter(r=>r.status!=="new").map(r=>r.id);
+    const isHidden=!!(store&&store.is_hidden);
+    const counts={};
+    rows.forEach(r=>{counts[r.reason]=(counts[r.reason]||0)+1;});
+    const topReason=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0]?.[0]||"other";
+
+    const card=document.createElement("article");card.className="vendor-card";
+    const top=document.createElement("div");top.className="vendor-top";
+    const det=document.createElement("div");det.style.minWidth="0";
+    addText(det,"div","vendor-title",name+" — "+rows.length+" report"+(rows.length===1?"":"s"));
+    addText(det,"div","vendor-meta","Latest: "+safeDate(rows[0].created_at));
+    const pills=document.createElement("div");pills.className="rpt-reasons";
+    Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([reason,n])=>{
+      addText(pills,"span","rpt-pill"+(reason==="scam"?" scam":""),n+" "+(REPORT_SHORT[reason]||reason));
+    });
+    det.appendChild(pills);
+
+    const badges=document.createElement("div");badges.style.display="flex";badges.style.flexDirection="column";badges.style.gap="6px";badges.style.alignItems="flex-end";
+    const status=document.createElement("span");
+    status.className=badgeClass(newIds.length?"pending":"completed");
+    status.textContent=newIds.length?newIds.length+" NEW":"HANDLED";
+    badges.appendChild(status);
+    if(isHidden){const h=document.createElement("span");h.className=badgeClass("rejected");h.textContent="SHOP HIDDEN";badges.appendChild(h);}
+    top.append(det,badges);
+
+    const list=document.createElement("details");list.className="rpt-list";
+    addText(list,"summary","","See each report");
+    rows.forEach(r=>{
+      const item=document.createElement("div");item.className="rpt-item";
+      const head=document.createElement("div");head.className="rpt-item-top";
+      const left=document.createElement("strong");left.textContent=REPORT_LABELS[r.reason]||r.reason;
+      const link=document.createElement("button");link.type="button";link.className="rpt-link";
+      link.textContent=r.status==="new"?"Mark handled":"Reopen";
+      link.addEventListener("click",()=>setReportStatus([r.id],r.status==="new"?"handled":"new"));
+      head.append(left,link);
+      item.appendChild(head);
+      addText(item,"div","small-note",safeDate(r.created_at)+(r.status==="new"?" · new":" · handled"));
+      if(r.details)addText(item,"div","","“"+r.details+"”");
+      if(r.contact)addText(item,"div","small-note","Reporter contact: "+r.contact);
+      list.appendChild(item);
+    });
+
+    const actions=document.createElement("div");actions.className="rpt-actions";
+    addText(actions,"div","small-note","Check the shop's page and details before deciding.");
+    const row1=document.createElement("div");row1.className="rpt-row";
+    const done=document.createElement("button");done.type="button";
+    if(newIds.length){
+      done.className="btn btn-success";done.textContent=newIds.length>1?"Mark all handled":"Mark handled";
+      done.addEventListener("click",()=>{done.disabled=true;setReportStatus(newIds,"handled");});
+    }else{
+      done.className="btn";done.textContent="Reopen";
+      done.addEventListener("click",()=>{done.disabled=true;setReportStatus(handledIds,"new");});
+    }
+    row1.appendChild(done);
+
+    const row2=document.createElement("div");row2.className="rpt-row";
+    const view=document.createElement("button");view.type="button";view.className="btn";view.textContent="View shop";
+    view.addEventListener("click",()=>window.open("https://sisandashange.github.io/BOOK.NOW/store.html?id="+encodeURIComponent(storeId),"_blank","noopener"));
+    const msg=document.createElement("button");msg.type="button";msg.className="btn";msg.textContent="Message in app";
+    msg.addEventListener("click",()=>openSupportFor(storeId,msg));
+    const hide=document.createElement("button");hide.type="button";hide.disabled=!store;
+    hide.className=isHidden?"btn btn-success":"btn btn-outline-danger";
+    hide.textContent=isHidden?"Show shop":"Hide shop";
+    hide.addEventListener("click",()=>setShopHidden(store,!isHidden,REPORT_LABELS[topReason]||"",hide));
+    row2.append(view,msg,hide);
+    actions.append(row1,row2);
+    card.append(top,list,actions);
+    return card;
+  }));
 }
 
 async function loadReviewsAdmin(){
