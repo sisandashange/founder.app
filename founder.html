@@ -834,7 +834,7 @@ async function loadAdminData(){
     $("global-message").textContent="Refreshing dashboard…";
     if(!window.__pushSynced){window.__pushSynced=true;syncPushSubscription();}
     const tasks=[loadStoresAndPayments(),loadFounderBank(),loadReviewsAdmin(),loadReportsAdmin(),loadBookingCounts()];
-    if(!allBookings.length)tasks.push(loadOrders(false));
+    tasks.push(loadOrders(false));
     const results=await Promise.allSettled(tasks);
     const failed=results.some(r=>r.status==="rejected");
     $("global-message").textContent=failed
