@@ -306,6 +306,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       </div>
       <div id="reports-filter-bar" class="rpt-filters"></div>
       <div id="reports-admin-list" class="card-list"><div class="empty-box">Loading reports…</div></div>
+      <button type="button" class="btn" id="load-more-reports-btn" style="display:none;width:100%;margin-top:14px">Load older reports</button>
     </section>
 
     <section id="reviews-section" class="hidden">
@@ -314,6 +315,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
         <button class="btn btn-primary" id="refresh-reviews-btn"><i class="ph ph-arrows-clockwise"></i> Refresh</button>
       </div>
       <div id="reviews-admin-list" class="card-list"><div class="empty-box">Loading reviews…</div></div>
+      <button type="button" class="btn" id="load-more-reviews-btn" style="display:none;width:100%;margin-top:14px">Load older reviews</button>
     </section>
 
     <section id="orders-section" class="hidden">
@@ -522,9 +524,11 @@ async function boot(){
   $("refresh-vendors-btn").addEventListener("click",loadAdminData);
   $("refresh-orders-btn").addEventListener("click",()=>loadOrders(false));
   $("load-more-bookings-btn").addEventListener("click",()=>loadOrders(true));
-  $("refresh-reviews-btn").addEventListener("click",loadReviewsAdmin);
+  $("refresh-reviews-btn").addEventListener("click",()=>loadReviewsAdmin(false));
+  $("load-more-reviews-btn").addEventListener("click",()=>loadReviewsAdmin(true));
   $("refresh-insights-btn").addEventListener("click",()=>{loadBookingCounts();loadStoresAndPayments().catch(()=>{});loadOrders(false);});
-  $("refresh-reports-btn").addEventListener("click",loadReportsAdmin);
+  $("refresh-reports-btn").addEventListener("click",()=>loadReportsAdmin(false));
+  $("load-more-reports-btn").addEventListener("click",()=>loadReportsAdmin(true));
   $("save-founder-bank-btn").addEventListener("click",saveFounderBank);
   $("founder-bank-select").addEventListener("change",()=>{
     const s=$("founder-bank-select").value;
@@ -1107,20 +1111,36 @@ function renderInsights(){
 
 const REPORT_LABELS={wrong_info:"Wrong information",unsafe:"Unsafe or treated badly",scam:"Looks like a scam",other:"Something else"};
 const REPORT_SHORT={wrong_info:"wrong info",unsafe:"unsafe",scam:"scam",other:"other"};
+const REPORT_PAGE_SIZE=100;
 let reportRows=[];
 let reportFilter="new";
+let reportNextOffset=0,reportHasMore=false,reportLoadBusy=false;
 
-async function loadReportsAdmin(){
-  const container=$("reports-admin-list");
+async function loadReportsAdmin(loadMore=false){
+  if(reportLoadBusy)return;
+  reportLoadBusy=true;
+  const container=$("reports-admin-list"),button=$("load-more-reports-btn");
+  const offset=loadMore?reportNextOffset:0;
+  if(loadMore){button.disabled=true;button.textContent="Loading older reports…";}
+  else{reportRows=[];reportNextOffset=0;reportHasMore=false;showMessage(container,"Loading reports…");}
   try{
-    const {data,error}=await db.from("shop_reports").select("id,store_id,reason,details,contact,status,created_at").order("created_at",{ascending:false}).limit(300);
+    const {data,error}=await db.from("shop_reports").select("id,store_id,reason,details,contact,status,created_at")
+      .order("created_at",{ascending:false}).order("id",{ascending:false})
+      .range(offset,offset+REPORT_PAGE_SIZE-1);
     if(error)throw error;
-    reportRows=data||[];
+    const page=data||[];
+    reportRows=loadMore?reportRows.concat(page):page;
+    reportNextOffset=offset+page.length;
+    reportHasMore=page.length===REPORT_PAGE_SIZE;
     renderReports();
+    button.style.display=reportHasMore?"inline-flex":"none";
+    button.disabled=false;button.textContent="Load older reports";
   }catch(error){
     showMessage(container,"Could not load reports: "+error.message,true);
+    button.style.display=reportRows.length&&reportHasMore?"inline-flex":"none";
+    button.disabled=false;button.textContent="Retry loading older reports";
     throw error;
-  }
+  }finally{reportLoadBusy=false;}
 }
 
 async function setReportStatus(ids,status){
@@ -1249,13 +1269,26 @@ function renderReports(){
   }));
 }
 
-async function loadReviewsAdmin(){
-  const container=$("reviews-admin-list");
+const REVIEW_PAGE_SIZE=100;
+let reviewRows=[],reviewNextOffset=0,reviewHasMore=false,reviewLoadBusy=false;
+async function loadReviewsAdmin(loadMore=false){
+  if(reviewLoadBusy)return;
+  reviewLoadBusy=true;
+  const container=$("reviews-admin-list"),button=$("load-more-reviews-btn");
+  const offset=loadMore?reviewNextOffset:0;
+  if(loadMore){button.disabled=true;button.textContent="Loading older reviews…";}
+  else{reviewRows=[];reviewNextOffset=0;reviewHasMore=false;showMessage(container,"Loading reviews…");}
   try{
-    const {data,error}=await db.from("reviews").select("id,store_id,display_name,rating,comment,is_hidden,created_at").order("created_at",{ascending:false}).limit(100);
+    const {data,error}=await db.from("reviews").select("id,store_id,display_name,rating,comment,is_hidden,created_at")
+      .order("created_at",{ascending:false}).order("id",{ascending:false})
+      .range(offset,offset+REVIEW_PAGE_SIZE-1);
     if(error)throw error;
-    if(!data||!data.length){showMessage(container,"No reviews yet. They appear here after customers rate a completed booking.");return;}
-    container.replaceChildren(...data.map(r=>{
+    const page=data||[];
+    reviewRows=loadMore?reviewRows.concat(page):page;
+    reviewNextOffset=offset+page.length;
+    reviewHasMore=page.length===REVIEW_PAGE_SIZE;
+    if(!reviewRows.length){showMessage(container,"No reviews yet. They appear here after customers rate a completed booking.");}
+    else container.replaceChildren(...reviewRows.map(r=>{
       const card=document.createElement("article");
       card.className="vendor-card";
       const top=document.createElement("div");
@@ -1288,8 +1321,12 @@ async function loadReviewsAdmin(){
       card.append(top,actions);
       return card;
     }));
+    button.style.display=reviewHasMore?"inline-flex":"none";
+    button.disabled=false;button.textContent="Load older reviews";
   }catch(error){
     showMessage(container,"Could not load reviews: "+error.message,true);
+    button.style.display=reviewRows.length&&reviewHasMore?"inline-flex":"none";
+    button.disabled=false;button.textContent="Retry loading older reviews";
     throw error;
   }
 }
