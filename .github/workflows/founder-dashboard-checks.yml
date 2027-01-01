@@ -58,6 +58,7 @@ jobs:
           required = [
               'id="load-more-bookings-btn"',
               '.range(offset,offset+BOOKING_PAGE_SIZE-1)',
+              'tasks.push(loadOrders(false))',
               '.range(offset,offset+499)',
               '.rpc("founder_list_subscription_payment_requests")',
               'bookingHasMore',
