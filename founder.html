@@ -1122,7 +1122,7 @@ async function loadReportsAdmin(loadMore=false){
   const container=$("reports-admin-list"),button=$("load-more-reports-btn");
   const offset=loadMore?reportNextOffset:0;
   if(loadMore){button.disabled=true;button.textContent="Loading older reports…";}
-  else{reportRows=[];reportNextOffset=0;reportHasMore=false;showMessage(container,"Loading reports…");}
+  else if(!reportRows.length){showMessage(container,"Loading reports…");}
   try{
     const {data,error}=await db.from("shop_reports").select("id,store_id,reason,details,contact,status,created_at")
       .order("created_at",{ascending:false}).order("id",{ascending:false})
@@ -1137,7 +1137,8 @@ async function loadReportsAdmin(loadMore=false){
     button.disabled=false;button.textContent="Load older reports";
   }catch(error){
     if(loadMore)showToast("Older reports could not be loaded. Try again.","error");
-    else showMessage(container,"Could not load reports: "+error.message,true);
+    else if(!reportRows.length)showMessage(container,"Could not load reports: "+error.message,true);
+    else showToast("Reports could not be refreshed. Your previously loaded reports are still shown.","error");
     button.style.display=reportRows.length&&reportHasMore?"inline-flex":"none";
     button.disabled=false;button.textContent="Retry loading older reports";
     throw error;
@@ -1278,7 +1279,7 @@ async function loadReviewsAdmin(loadMore=false){
   const container=$("reviews-admin-list"),button=$("load-more-reviews-btn");
   const offset=loadMore?reviewNextOffset:0;
   if(loadMore){button.disabled=true;button.textContent="Loading older reviews…";}
-  else{reviewRows=[];reviewNextOffset=0;reviewHasMore=false;showMessage(container,"Loading reviews…");}
+  else if(!reviewRows.length){showMessage(container,"Loading reviews…");}
   try{
     const {data,error}=await db.from("reviews").select("id,store_id,display_name,rating,comment,is_hidden,created_at")
       .order("created_at",{ascending:false}).order("id",{ascending:false})
@@ -1315,8 +1316,9 @@ async function loadReviewsAdmin(loadMore=false){
         btn.disabled=true;
         const {error:upErr}=await db.from("reviews").update({is_hidden:!r.is_hidden}).eq("id",r.id);
         if(upErr){alert("Could not update the review: "+upErr.message);btn.disabled=false;return;}
-        showToast(r.is_hidden?"Review is visible again.":"Review hidden from customers.","success");
-        loadReviewsAdmin();
+        r.is_hidden=!r.is_hidden;
+        showToast(r.is_hidden?"Review hidden from customers.":"Review is visible again.","success");
+        loadReviewsAdmin(false);
       });
       actions.appendChild(btn);
       card.append(top,actions);
@@ -1326,7 +1328,8 @@ async function loadReviewsAdmin(loadMore=false){
     button.disabled=false;button.textContent="Load older reviews";
   }catch(error){
     if(loadMore)showToast("Older reviews could not be loaded. Try again.","error");
-    else showMessage(container,"Could not load reviews: "+error.message,true);
+    else if(!reviewRows.length)showMessage(container,"Could not load reviews: "+error.message,true);
+    else showToast("Reviews could not be refreshed. Your previously loaded reviews are still shown.","error");
     button.style.display=reviewRows.length&&reviewHasMore?"inline-flex":"none";
     button.disabled=false;button.textContent="Retry loading older reviews";
     throw error;
