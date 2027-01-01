@@ -56,6 +56,7 @@ jobs:
               path.write_text(script, encoding="utf-8")
               subprocess.run(["node", "--check", str(path)], check=True)
           required = [
+              '@supabase/supabase-js@2.121.0/dist/umd/supabase.js',
               'id="load-more-bookings-btn"',
               '.range(offset,offset+BOOKING_PAGE_SIZE-1)',
               'tasks.push(loadOrders(false))',
