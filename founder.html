@@ -1149,7 +1149,9 @@ async function setReportStatus(ids,status){
   if(!ids.length)return;
   const {error}=await db.from("shop_reports").update({status}).in("id",ids);
   if(error){alert("Could not update the reports: "+error.message);return;}
-  await loadReportsAdmin();
+  const selected=new Set(ids);
+  reportRows=reportRows.map(row=>selected.has(row.id)?{...row,status}:row);
+  renderReports();
 }
 
 async function openSupportFor(storeId,button){
@@ -1273,22 +1275,8 @@ function renderReports(){
 
 const REVIEW_PAGE_SIZE=100;
 let reviewRows=[],reviewNextOffset=0,reviewHasMore=false,reviewLoadBusy=false;
-async function loadReviewsAdmin(loadMore=false){
-  if(reviewLoadBusy)return;
-  reviewLoadBusy=true;
-  const container=$("reviews-admin-list"),button=$("load-more-reviews-btn");
-  const offset=loadMore?reviewNextOffset:0;
-  if(loadMore){button.disabled=true;button.textContent="Loading older reviews…";}
-  else if(!reviewRows.length){showMessage(container,"Loading reviews…");}
-  try{
-    const {data,error}=await db.from("reviews").select("id,store_id,display_name,rating,comment,is_hidden,created_at")
-      .order("created_at",{ascending:false}).order("id",{ascending:false})
-      .range(offset,offset+REVIEW_PAGE_SIZE);
-    if(error)throw error;
-    const fetched=data||[],page=fetched.slice(0,REVIEW_PAGE_SIZE);
-    reviewRows=loadMore?reviewRows.concat(page):page;
-    reviewNextOffset=offset+page.length;
-    reviewHasMore=fetched.length>REVIEW_PAGE_SIZE;
+function renderLoadedReviews(){
+  const container=$("reviews-admin-list");
     if(!reviewRows.length){showMessage(container,"No reviews yet. They appear here after customers rate a completed booking.");}
     else container.replaceChildren(...reviewRows.map(r=>{
       const card=document.createElement("article");
@@ -1318,12 +1306,32 @@ async function loadReviewsAdmin(loadMore=false){
         if(upErr){alert("Could not update the review: "+upErr.message);btn.disabled=false;return;}
         r.is_hidden=!r.is_hidden;
         showToast(r.is_hidden?"Review hidden from customers.":"Review is visible again.","success");
-        loadReviewsAdmin(false);
+        // Keep the loaded pages and current scroll position; the server update succeeded.
+        renderLoadedReviews();
       });
       actions.appendChild(btn);
       card.append(top,actions);
       return card;
     }));
+
+}
+async function loadReviewsAdmin(loadMore=false){
+  if(reviewLoadBusy)return;
+  reviewLoadBusy=true;
+  const container=$("reviews-admin-list"),button=$("load-more-reviews-btn");
+  const offset=loadMore?reviewNextOffset:0;
+  if(loadMore){button.disabled=true;button.textContent="Loading older reviews…";}
+  else if(!reviewRows.length){showMessage(container,"Loading reviews…");}
+  try{
+    const {data,error}=await db.from("reviews").select("id,store_id,display_name,rating,comment,is_hidden,created_at")
+      .order("created_at",{ascending:false}).order("id",{ascending:false})
+      .range(offset,offset+REVIEW_PAGE_SIZE);
+    if(error)throw error;
+    const fetched=data||[],page=fetched.slice(0,REVIEW_PAGE_SIZE);
+    reviewRows=loadMore?reviewRows.concat(page):page;
+    reviewNextOffset=offset+page.length;
+    reviewHasMore=fetched.length>REVIEW_PAGE_SIZE;
+    renderLoadedReviews();
     button.style.display=reviewHasMore?"inline-flex":"none";
     button.disabled=false;button.textContent="Load older reviews";
   }catch(error){
